@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 EXPECTED_KEV_QUERY_NAMES = {
     "kev_namespace_tooling",
     "kev_sensitive_mounts",
@@ -179,3 +182,20 @@ def test_osquery_flags_keep_filesystem_logging_enabled(
     assert "--config_plugin=filesystem" in osquery_flags
     assert "--logger_plugin=filesystem" in osquery_flags
     assert "--logger_mode=0644" in osquery_flags
+
+
+def test_vendored_rootkit_pack_is_valid_and_mounted() -> None:
+    repo = Path(__file__).resolve().parents[1]
+    pack_path = repo / "packs" / "ossec-rootkit.conf"
+    assert pack_path.is_file(), "vendored osquery pack is missing"
+
+    pack = json.loads(pack_path.read_text())
+    assert pack["queries"], "vendored pack has no queries"
+    for name, definition in pack["queries"].items():
+        query = definition["query"].strip()
+        assert query.upper().startswith("SELECT "), f"bad query in pack: {name}"
+        assert query.endswith(";"), f"query lacks semicolon in pack: {name}"
+
+    compose = (repo / "docker-compose.yaml").read_text()
+    mount = "./packs/ossec-rootkit.conf:/etc/osquery/packs/ossec-rootkit.conf:ro"
+    assert mount in compose, "vendored pack is not mounted into osquery"

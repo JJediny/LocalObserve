@@ -97,6 +97,8 @@ verify_one() (
   local started=0
   local binary
   COMPOSE_PROJECT_NAME="$project"
+  # Keep profiled services (osquery) visible to ps/logs/down for the whole run.
+  export COMPOSE_PROFILES=agents
 
   cleanup() {
     if (( started )); then
@@ -109,7 +111,7 @@ verify_one() (
 
   if ! binary="$(runtime_binary "$rt" 2>/dev/null)"; then
     echo "SKIP: '$rt' CLI not found on PATH (install via mise: mise install)" >&2
-    exit 0
+    exit 2
   fi
 
   # A mise-installed client is not proof that its engine is available. Treat a
@@ -117,7 +119,7 @@ verify_one() (
   # regression, per AGENTS.md.
   if ! runtime_engine_available "$rt"; then
     echo "SKIP: '$binary' is installed but its engine is unavailable; start the host engine" >&2
-    exit 0
+    exit 2
   fi
 
   if ! runtime_compose "$rt" version >/dev/null 2>&1; then
@@ -126,16 +128,23 @@ verify_one() (
   fi
 
   if ! host_ports_available; then
-    exit 0
+    exit 2
   fi
 
   # Mark the stack as started before `up`: Compose can partially create services
   # before returning an error, and the EXIT trap must still clean those up.
   started=1
-  # Boot with the `agents` profile so containerized Falco/osquery are included
-  # in acceptance: hosts normally run them as systemd services (the profile is
-  # what keeps them opt-in at deploy time), but the trigger suite needs them.
-  if ! runtime_compose "$rt" up -d --profile agents; then
+  mkdir -p "${SCRIPT_DIR}/../.data/osquery-podman"
+
+  # Boot with the `agents` profile so containerized osquery is included in
+  # acceptance. Falco is scaled to zero under Podman: rootless cannot grant
+  # modern_ebpf ring buffers there, and host Falco is the detector on that
+  # runtime. COMPOSE_PROFILES is exported above so ps/down see osquery too.
+  local scale_args=()
+  if [[ "$rt" == "podman" ]]; then
+    scale_args=(--scale falco=0)
+  fi
+  if ! runtime_compose "$rt" up -d "${scale_args[@]}"; then
     echo "ERROR: $rt failed to start the stack" >&2
     runtime_compose "$rt" logs --tail=50 || true
     exit 1
@@ -168,15 +177,24 @@ verify_one() (
 )
 
 main() {
-  local failed=0
+  local failed=0 skipped=0 verified=0 rc
   for rt in "${RUNTIMES[@]}"; do
-    verify_one "$rt" || failed=$((failed + 1))
+    verify_one "$rt"
+    rc=$?
+    case "$rc" in
+      0) verified=$((verified + 1)) ;;
+      2) skipped=$((skipped + 1)) ;;
+      *) failed=$((failed + 1)) ;;
+    esac
   done
   if (( failed > 0 )); then
     echo "ERROR: $failed runtime(s) failed verification" >&2
     exit 1
   fi
-  echo "OK: all available runtimes verified (missing engines were skipped)."
+  echo "OK: $verified runtime(s) verified."
+  if (( skipped > 0 )); then
+    echo "NOT VERIFIED: $skipped runtime(s) skipped/blocked (missing CLI/engine or occupied host ports)." >&2
+  fi
 }
 
 main "$@"

@@ -102,6 +102,9 @@ services:
       - /:/host:ro
       - ./osquery.flags:/etc/osquery/osquery.flags:ro
       - ./${OSQUERY_CONFIG:-osqueryd.conf}:/etc/osquery/osquery.conf:ro
+      # Pack referenced by osqueryd.conf; vendored so containers no longer
+      # log "Error reading the query pack named: rootkit_detection".
+      - ./packs/ossec-rootkit.conf:/etc/osquery/packs/ossec-rootkit.conf:ro
       # Threat-intel feeds (FIM-monitored via file_paths.threat_intel)
       - ./.data/threat-intel:/var/lib/threat-intel:ro,z
       - ./.data/osquery:/var/log/osquery:z

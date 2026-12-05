@@ -24,7 +24,7 @@ Current state (2026-12-04 re-scan, 12 images):
 - **42 HIGH** total on the re-pinned stack, down from the 66 recorded in the September baseline. The largest remaining blocks are profile-gated (`goflow2` 19, `dcgm-exporter` 5) or in-distro base packages awaiting upstream rebuilds.
 - The core ingest path is clean again: `otel-collector-contrib` went 9 HIGH → **0** by re-pinning to 0.166.0, reversing the 2026-10-10 "no churn" decision because upstream finally rebuilt (#115).
 - **`falco` regressed 0 → 6 HIGH** (Wolfi `openssl-4.0` QUIC DoS pair) and there is no upstream candidate — `falcosecurity/falco:latest` is the pinned digest. This needs a tracking issue, not a suppression.
-- **`.trivyignore` shrank from 26 entries to 22** (3 osquery + 19 goflow2) after the re-pins; two stale entries were dropped and one cross-image leak was closed — a goflow2 entry had been silently hiding a real `localobserve-snitch` finding.
+- **`.trivyignore` shrank from 26 entries to 23** (3 osquery + 20 goflow2) after the re-pins; two stale entries were dropped and one cross-image leak was closed — a goflow2 entry had been silently hiding a real `localobserve-snitch` finding.
 - **2026-10-31 falco CRITICAL regression (historical):** the frozen 0.45.0 digest acquired 2 CRITICAL + 6 HIGH; `falcosecurity/falco:0.45.2` was adopted and cleared them.
 - **Webhook rebuild verified (2026-10-03):** replacing the prebuilt `almir/webhook` runtime base with a from-source build (`go install github.com/adnanh/webhook@2bbdeb9f90b5` — the 2026-09-04 commit whose `version.go` reports 2.8.3 — on `golang:alpine`, on a pinned Alpine base) cut fixable findings from **2 CRITICAL / 37 HIGH → 0 / 0**. Upstream tags carry no `v` prefix and stop at 2.6.11, so semver pins like `@v2.8.3` are unresolvable; the build pins the commit instead and installs `git` in the builder for the direct VCS fetch.
 
@@ -47,7 +47,7 @@ so six of the seven backlog issues moved.
 
 Net effect on the default compose path: **0 CRITICAL** again (the ClamAV pins
 had drifted to 1 CRITICAL and were failing the `Check for CRITICAL findings`
-gate on `main`), and the `.trivyignore` shrank from 26 entries to 22.
+gate on `main`), and the `.trivyignore` shrank from 26 entries to 23.
 
 Three things the re-scan surfaced that are **not** in the backlog issues:
 
@@ -246,7 +246,7 @@ snitch finding).
 ## Recommendations
 
 1. **Keep image tags pinned** — every image in `docker-compose.yaml` is now digest-pinned, including the two that used to float (`goflow2`, `dcgm-exporter`). Pinned digests still acquire CVEs as the Trivy DB moves on, so re-scan weekly via the workflow. Findings that are upstream-waiting are suppressed per-CVE with a tracked reason and review date in `.trivyignore` (see issues #82/#83/#84/#87); entries must never be added without a tracking issue.
-2. **Re-audit `.trivyignore` at every review date.** Entries are ID-global, so a suppression added for one image can silently hide a real finding on another. The 2026-12-04 audit found exactly that (a goflow2 entry was hiding a `localobserve-snitch` finding) and reduced the file from 26 entries to 22.
+2. **Re-audit `.trivyignore` at every review date.** Entries are ID-global, so a suppression added for one image can silently hide a real finding on another. The 2026-12-04 audit found exactly that (a goflow2 entry was hiding a `localobserve-snitch` finding) and reduced the file from 26 entries to 23.
 3. **Maintain runtime detection** — even with patched images, Go stdlib CVEs in auxiliary containers (`dcgm-exporter`, `goflow2`, `grype`) are mostly unfixed until upstream rebuilds. Falcosidekick + custom Falco rules catch exploitation at the syscall level, providing defense-in-depth.
 4. **Re-pin when upstream rebuilds land.** The workflow (`.github/workflows/container-image-scan.yml`) and Renovate config (`renovate.json`) are designed to surface these automatically. Use the re-pin gate: scan the candidate and the current pin against the *same, current* DB and adopt only on verified equal-or-better.
 
