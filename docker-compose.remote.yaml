@@ -1,0 +1,40 @@
+# docker-compose.remote.yaml — run the self-authored services from the images
+# published to GHCR instead of building them from this checkout.
+#
+# The base docker-compose.yaml keeps `build:` for the two images this repo owns
+# (`alert-receiver` and `snitch`), so a plain `docker compose up -d` builds them
+# locally. This override swaps both to the published release images.
+#
+#   # local build (default)
+#   docker compose up -d
+#
+#   # published remote images
+#   docker compose -f docker-compose.yaml -f docker-compose.remote.yaml up -d
+#
+# Environment:
+#   LOCALOBSERVE_VERSION  release tag to pull (default: 1.2.0)
+#   WEBHOOK_IMAGE         full override for the alert-receiver image ref
+#   SNITCH_IMAGE          full override for the snitch image ref
+#
+# Notes:
+#   * `build: !reset null` removes the base file's build section; without it
+#     Compose merges the two and still tries to build locally.
+#   * `pull_policy: always` makes the deployed artifact the published one rather
+#     than whatever happens to be in the local image store.
+#   * `localobserve-snitch` is published from v1.2.0 onward (it was added to
+#     .github/workflows/release-container-images.yml in that release). It is
+#     gated behind the `network-inspect` profile, so the default stack is
+#     unaffected; if you enable that profile against an older release, set
+#     SNITCH_IMAGE to a ref you can pull, or use the local-build default.
+#   * These images are public on GHCR; no registry login is required to pull.
+
+services:
+  alert-receiver:
+    image: ${WEBHOOK_IMAGE:-ghcr.io/jjediny/localobserve-webhook:${LOCALOBSERVE_VERSION:-1.2.0}}
+    build: !reset null
+    pull_policy: always
+
+  snitch:
+    image: ${SNITCH_IMAGE:-ghcr.io/jjediny/localobserve-snitch:${LOCALOBSERVE_VERSION:-1.2.0}}
+    build: !reset null
+    pull_policy: always

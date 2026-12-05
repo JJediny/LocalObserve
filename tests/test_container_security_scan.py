@@ -79,9 +79,11 @@ class TestScanScript:
     def test_compose_falco_digest_pinned(self):
         """The Falco service must be pinned to a known-good digest (no :latest).
 
-        The pinned digest recorded here corresponds to falcosecurity/falco:0.44.1,
-        which Trivy currently rates as 3 HIGH, 0 CRITICAL. If the digest is changed,
-        rerun ``scripts/scan-images.sh`` and update this test along with
+        The pinned digest recorded here corresponds to falcosecurity/falco:0.45.2.
+        Trivy rated it 0 HIGH / 0 CRITICAL at pin time (2026-10-31) and 6 HIGH /
+        0 CRITICAL on the 2026-12-04 re-scan (Wolfi openssl-4.0 QUIC DoS pair);
+        there is no newer upstream build, so the pin stays. If the digest is
+        changed, rerun ``scripts/scan-images.sh`` and update this test along with
         ``docs/container_security_scan.md``.
         """
         text = COMPOSE.read_text()
@@ -111,17 +113,19 @@ class TestScanScript:
         The floating clamav :latest tags silently drifted in 2026-10 and pulled
         in pcre2 CVE-2026-103111 with no repo change (issue #111); the grype
         :debug service had the same exposure and was pinned alongside (#85).
-        The digests below are the verified 2026-10-04 pins (each scanned 0
-        CRITICAL; clamav carries 1 tracked HIGH). If Renovate or a manual bump
-        changes them, rerun scripts/scan-images.sh and update
-        docs/container_security_scan.md plus this test.
+        The digests below are the verified 2026-12-04 re-pins (clamav carries
+        7 tracked HIGH and 0 CRITICAL; grype :debug is 0/0). The previous
+        2026-10-04 clamav pins had drifted to 19 HIGH + 1 CRITICAL, which failed
+        the CI CRITICAL gate. If Renovate or a manual bump changes these, rerun
+        scripts/scan-images.sh and update docs/container_security_scan.md plus
+        this test.
         """
         text = COMPOSE.read_text()
         lines = text.splitlines()
         pins = {
-            "clamav": "sha256:7659dcb0db47941d3cf8336af84bbb63c7e70b76fc00601774358412b42ed186",
-            "clamav-scanner": "sha256:4bd758114dbe0964edf6742cd8ddd98ed73eb8fcd70ce8bb4f53b19a79f07fe1",
-            "scanner": "sha256:1d10432f8ca74c12197a2e5aee75149ac0d2d9a0a26cd08c4018843a8145492f",
+            "clamav": "sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56",
+            "clamav-scanner": "sha256:548d1393f9623108e24867107d0efe13ff29b9bff6a2a52efe7d9541f8d10a2b",
+            "scanner": "sha256:123579d16feeadc9f1a6b28d8bc27edeead34a1ff37d6784070f61af669391ef",
         }
         for service, digest in pins.items():
             header = f"  {service}:"
@@ -141,6 +145,33 @@ class TestScanScript:
             assert digest in image_line, (
                 f"{service} pin changed unexpectedly (expected {digest} from the "
                 f"2026-10-04 scan baseline) — found: {image_line!r}"
+            )
+
+    def test_compose_re_pinned_services_are_digest_pinned(self):
+        """Services re-pinned on 2026-12-04 must not regress to floating tags.
+
+        ``dcgm-exporter`` (#83) and ``goflow2`` (#84) previously floated
+        ``:latest``, which let the deployed image drift silently; both are now
+        digest-pinned. ``openobserve`` (#121) and ``otel-collector`` (#115)
+        were already pinned and must stay that way. The CI scan matrix keeps
+        floating entries for these as upstream-rebuild monitors.
+        """
+        text = COMPOSE.read_text()
+        lines = text.splitlines()
+        for service in ("dcgm-exporter", "goflow2", "openobserve", "otel-collector"):
+            header = f"  {service}:"
+            assert header in lines, f"missing service block {header!r}"
+            image_line = None
+            for ln in lines[lines.index(header) + 1:]:
+                if re.match(r"^  \S", ln):
+                    break  # reached the next top-level service block
+                m = re.match(r"^\s+image:\s*(\S+)", ln)
+                if m:
+                    image_line = m.group(1)
+                    break
+            assert image_line, f"no image: line found for service {service!r}"
+            assert "@sha256:" in image_line, (
+                f"{service} must be digest-pinned (2026-12-04 re-scan) — found: {image_line!r}"
             )
 
     def test_compose_image_lines_are_unique(self):

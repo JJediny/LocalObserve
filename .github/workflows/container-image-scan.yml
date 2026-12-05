@@ -33,12 +33,13 @@ jobs:
           - name: osquery
             image: 'osquery/osquery:5.17.0-ubuntu22.04@sha256:47cb6ef2d2724c37c9db89f79387ad1d22051821823280459e439b9ac49d662a'
           - name: openobserve
-            image: 'openobserve/openobserve@sha256:d4a878fac1f6c56003764f7f2a1625668917388f167e222c8c810de3f54c56ba'
+            image: 'openobserve/openobserve@sha256:896361d533cac56ef346d940b1ddd6664e04d5f9606bd80b4a2e28069a33020e'
           - name: dcgm-exporter
             image: 'nvcr.io/nvidia/k8s/dcgm-exporter:latest'
-          # Drift monitor for the pinned 0.161.0 deployment (issue #115):
-          # scanning the frozen digest cannot show when upstream rebuilds with
-          # fixed Go/x-net, so this entry floats while compose keeps the pin.
+          # Drift monitors for the digest-pinned deployments (issues #83/#115):
+          # scanning a frozen digest cannot show when upstream rebuilds with
+          # fixed Go/x-net/openssl, so these entries float while compose keeps
+          # its pins. A floating entry dropping to 0 is the signal to re-pin.
           - name: otel-collector-contrib
             image: 'otel/opentelemetry-collector-contrib:latest'
           # Drift monitor, not the deployment ref: compose runs these images at
@@ -59,7 +60,7 @@ jobs:
           # The compose `scanner` service actually runs :debug, not :latest —
           # scan the digest that is really deployed (pinned in docker-compose.yaml).
           - name: grype-debug
-            image: 'anchore/grype:debug@sha256:1d10432f8ca74c12197a2e5aee75149ac0d2d9a0a26cd08c4018843a8145492f'
+            image: 'anchore/grype:debug@sha256:123579d16feeadc9f1a6b28d8bc27edeead34a1ff37d6784070f61af669391ef'
           # Self-built image: compiled from source in CI below, then scanned
           # like any other. Trivy's gobinary scanner reads the Go stdlib and
           # module info embedded in the webhook binary.
