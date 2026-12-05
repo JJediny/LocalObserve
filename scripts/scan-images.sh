@@ -87,11 +87,26 @@ for image in "${IMAGES[@]}"; do
   echo "▶ $image"
   echo "----------------------------------------------"
 
-  # Compose builds localobserve-* images locally, so the tag only exists after
-  # `docker compose build`. Build on demand so scans don't spuriously fail.
+  # Compose builds the self-authored images locally, so the tag only exists
+  # after `docker compose build`. Build on demand so scans don't spuriously
+  # fail. `--pull` is required: alerts/webhook floats `golang:alpine` and runs
+  # `apk upgrade` at build time, so a cached local build is a months-old
+  # snapshot that reports phantom findings (2026-12-04: a fully cached build
+  # scanned 30 HIGH / 1 CRITICAL while a `--pull --no-cache` build of the same
+  # tree scanned 0 / 0).
   if [[ "$image" == localobserve-* ]] && ! docker image inspect "$image" >/dev/null 2>&1; then
-    echo "  (local build not present — building from ./alerts/webhook)"
-    if ! docker build -t "$image" alerts/webhook >/dev/null; then
+    context=""
+    case "$image" in
+      localobserve-webhook*) context="alerts/webhook" ;;
+      localobserve-snitch*)  context="images/snitch" ;;
+      *)
+        echo "  ⚠️  no build context known for $image — skipping"
+        failed=$((failed + 1))
+        continue
+        ;;
+    esac
+    echo "  (local build not present — building from ./$context)"
+    if ! docker build --pull -t "$image" "$context" >/dev/null; then
       echo "  ⚠️  docker build failed for $image"
       failed=$((failed + 1))
       continue

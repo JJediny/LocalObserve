@@ -22,13 +22,16 @@ services:
   # profile so it never double-runs with a host install:
   #   docker compose --profile agents up -d falco
   falco:
-    # Pinned to falcosecurity/falco:0.45.2 (2026-10-29) — 0 HIGH, 0 CRITICAL CVEs
-    # (verified with Trivy 0.74.0 on 2026-10-31). The previous 0.45.0 digest
-    # (788f1129...) regressed to 2 CRITICAL / 6 HIGH as newly published CVEs
-    # (ca-certificates CVE-2026-91403, brotli CVE-2026-111497, curl
+    # Pinned to falcosecurity/falco:0.45.2 (2026-10-29). The previous 0.45.0
+    # digest (788f1129...) regressed to 2 CRITICAL / 6 HIGH as newly published
+    # CVEs (ca-certificates CVE-2026-91403, brotli CVE-2026-111497, curl
     # CVE-2026-92392, Go CVE-2026-111943) landed against its frozen packages;
-    # 0.45.2 is the first rebuilt image that clears them.
-    # Tracked in docs/container_security_scan.md.
+    # 0.45.2 was the first rebuilt image to clear them.
+    # 2026-12-04 re-scan: this digest has since acquired 6 HIGH / 0 CRITICAL
+    # (Wolfi openssl-4.0 QUIC DoS CVE-2026-107494 / CVE-2026-124709). There is
+    # no upstream candidate — falcosecurity/falco:latest resolves to this same
+    # digest — so the pin stays and the finding is tracked rather than
+    # suppressed. Tracked in docs/container_security_scan.md.
     image: falcosecurity/falco@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e
     profiles:
       - agents
@@ -112,7 +115,13 @@ services:
     logging: *default-logging
 
   openobserve:
-    image: openobserve/openobserve@sha256:d4a878fac1f6c56003764f7f2a1625668917388f167e222c8c810de3f54c56ba
+    # Re-pinned 2026-12-04 to v1.2.0 (2026-11-24): clears zlib1g CVE-2026-85091
+    # from issue #121 and drops the pinned digest from 4 HIGH to 3 HIGH
+    # (openssl QUIC DoS pair + libzstd1 remain, both unfixed upstream).
+    # Verified with Trivy 0.74.0 (--scanners vuln --severity HIGH,CRITICAL
+    # --ignore-unfixed) against the repo .trivyignore. See
+    # docs/container_security_scan.md and .artifacts/rescan-2026-12-04.md.
+    image: openobserve/openobserve@sha256:896361d533cac56ef346d940b1ddd6664e04d5f9606bd80b4a2e28069a33020e
     mem_limit: 1g
     memswap_limit: 1g
     environment:
@@ -145,7 +154,12 @@ services:
       start_period: 15s
 
   dcgm-exporter:
-    image: nvcr.io/nvidia/k8s/dcgm-exporter:latest
+    # Was a floating :latest; pinned 2026-12-04 to DCGM Exporter 4.10.0
+    # (2026-11-30) — 20 HIGH -> 5 HIGH and no .trivyignore suppressions needed
+    # (issue #83). Remaining HIGHs are Debian 13 base packages (openssl QUIC
+    # DoS pair, libzstd1) awaiting NVIDIA's next base refresh. The CI scan
+    # matrix still floats :latest as the upstream-rebuild monitor.
+    image: nvcr.io/nvidia/k8s/dcgm-exporter@sha256:6cb85cec88759cd5c71565db2dc9b77588ab3a43981bdc87ac5258589bdee1ed
     runtime: nvidia
     profiles:
       - gpu
@@ -159,7 +173,13 @@ services:
       - localobserve
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib@sha256:fd328de2552466ad78385e1b1289c3f2402b1c45f265b252aab1955b42845ac1
+    # Re-pinned 2026-12-04 to 0.166.0 (2026-11-25) — verified 0 HIGH / 0
+    # CRITICAL. The previous 0.161.0 pin had accumulated 9 HIGH (the #115 Go
+    # stdlib/x-net wave plus go-jose CVE-2026-116587 and the collector
+    # configgrpc/confighttp zstd GHSA). The 2026-10-10 re-pin gate rejected a
+    # churn because upstream :latest carried the same findings; upstream has
+    # since rebuilt, so this re-pin is a strict improvement on the core path.
+    image: otel/opentelemetry-collector-contrib@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
     # Hard ceiling = 3x the memory_limiter soft limit (256 MiB) so the limiter
     # can trigger graceful back-pressure before the OOM killer fires.
@@ -202,11 +222,14 @@ services:
       start_period: 15s
 
   clamav:
-    # Pinned to the 2026-10-04 current digest of clamav/clamav:latest — was a
-    # floating :latest whose drift silently introduced pcre2 CVE-2026-103111
-    # (issue #111). Tracked in docs/container_security_scan.md; re-pin via the
-    # weekly Container Image Scan workflow when upstream rebuilds with pcre2 >= 10.49-r0.
-    image: clamav/clamav:latest@sha256:7659dcb0db47941d3cf8336af84bbb63c7e70b76fc00601774358412b42ed186
+    # Re-pinned 2026-12-04 to ClamAV 1.5.5 (2026-11-30). The 2026-10-04 digest
+    # had drifted to 19 HIGH + 1 CRITICAL (brotli CVE-2026-111497), which fails
+    # the CI "Check for CRITICAL findings" gate; it still carried the pcre2
+    # CVE-2026-103111 that motivated issue #111. The new digest clears pcre2 and
+    # the CRITICAL, leaving 7 HIGH (busybox x3, openssl x4) — see
+    # docs/container_security_scan.md. Virus-database freshness is unaffected
+    # by the image pin; CVDs update at runtime.
+    image: clamav/clamav:latest@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
     restart: unless-stopped
     profiles:
       - scan
@@ -226,8 +249,10 @@ services:
       - localobserve
 
   clamav-scanner:
-    # Same pin rationale as the clamav daemon above (issue #111).
-    image: clamav/clamav:latest_base@sha256:4bd758114dbe0964edf6742cd8ddd98ed73eb8fcd70ce8bb4f53b19a79f07fe1
+    # Same pin rationale as the clamav daemon above (issue #111); re-pinned
+    # 2026-12-04 to the matching ClamAV 1.5.5 :latest_base digest (7 HIGH,
+    # 0 CRITICAL — previously 19 HIGH + 1 CRITICAL).
+    image: clamav/clamav:latest_base@sha256:548d1393f9623108e24867107d0efe13ff29b9bff6a2a52efe7d9541f8d10a2b
     restart: unless-stopped
     profiles:
       - scan
@@ -330,7 +355,21 @@ services:
   # does not run it (idle CPU/RAM/disk cost + 30 upstream HIGH CVEs, see #84).
   # Enable with: docker compose --profile netflow up -d goflow2
   goflow2:
-    image: netsampler/goflow2:latest
+    # Pinned 2026-12-04 to the digest that was actually deployed (v2.2.7 content,
+    # built 2026-09-30) — 18 HIGH / 0 CRITICAL with the #84 suppressions.
+    #
+    # NOT the newest upstream build on purpose. The current upstream `:latest`
+    # (v2.2.5-45-g32242cf, 2026-11-08) is cleaner — 10 HIGH and zero suppressions
+    # — but it DROPPED the `nfl` collector scheme, so this service's
+    # `-listen=...,nfl://:2056` fails at startup with
+    # `scheme does not exist: nfl`. The same is true of the `v2.2.7` release tag.
+    # Upgrading therefore means giving up NetFlow v5 (port 2056/udp) — an
+    # operator decision, not a security-only bump. See
+    # docs/container_security_scan.md (#84) and .artifacts/rescan-2026-12-04.md.
+    #
+    # Do NOT pin `v2.2.6`: 53 HIGH + 3 CRITICAL on the same Trivy binary.
+    # The CI scan matrix still floats :latest as the upstream-rebuild monitor.
+    image: netsampler/goflow2@sha256:d060da53962a6c014cbd54146edc8aa21b06eaa8e7e93860ed5a52fac20b53d8
     restart: unless-stopped
     profiles:
       - netflow
@@ -386,12 +425,13 @@ services:
   # podman/nerdctl). Writes Grype JSON results into a shared volume that the
   # OTEL collector can ingest and that `tools/parse_scanner_results.py` summarizes.
   scanner:
-    # Pinned to the 2026-10-04 digest of :debug (0 HIGH / 0 CRITICAL verified via
-    # Trivy before pinning) — the same floating-tag drift trap closed for clamav
-    # in #111; closes the compose-side gap behind #85. CI now also scans this
-    # exact digest (container-image-scan matrix "grype-debug"), not just :latest.
+    # Re-pinned 2026-12-04 to grype 0.122.1 :debug (2026-11-18) — verified
+    # 0 HIGH / 0 CRITICAL. The previous 2026-10-04 digest (grype 0.120.0) had
+    # accumulated 8 HIGH. Digest pinning is the same floating-tag drift trap
+    # closed for clamav in #111 (#85); CI scans this exact digest via the
+    # container-image-scan matrix entry "grype-debug" as well as :latest.
     # Refresh via the weekly scan + re-pin flow; see docs/container_security_scan.md.
-    image: anchore/grype:debug@sha256:1d10432f8ca74c12197a2e5aee75149ac0d2d9a0a26cd08c4018843a8145492f
+    image: anchore/grype:debug@sha256:123579d16feeadc9f1a6b28d8bc27edeead34a1ff37d6784070f61af669391ef
     restart: "no"
     profiles:
       - scan

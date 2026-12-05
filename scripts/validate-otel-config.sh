@@ -3,7 +3,15 @@
 set -euo pipefail
 out="${1:-.artifacts/otel_validate.txt}"
 mkdir -p "$(dirname "$out")"
-IMAGE=$(grep -A 2 "otel-collector:" docker-compose.yaml | grep "image:" | awk '{print $2}')
+# Take the first `image:` inside the otel-collector service block. Do not use a
+# fixed `grep -A N` window: the block carries a multi-line pin rationale comment
+# that pushes the image line further down (this broke the script on 2026-12-04).
+IMAGE=$(awk '/^  otel-collector:/{f=1; next} f && /^  [a-z0-9-]+:/{exit} f && $1=="image:"{print $2; exit}' docker-compose.yaml)
+if [[ -z "${IMAGE}" ]]; then
+  echo "could not resolve the otel-collector image from docker-compose.yaml" >&2
+  exit 1
+fi
+echo "validating config against ${IMAGE}"
 docker run --rm \
   -v "$PWD/otel-collector-config.yaml:/cfg/config.yaml:ro" \
   --entrypoint /otelcol-contrib \

@@ -62,6 +62,9 @@ jobs:
           - image: localobserve-webhook
             context: ./alerts/webhook
             file: ./alerts/webhook/Dockerfile
+          - image: localobserve-snitch
+            context: ./images/snitch
+            file: ./images/snitch/Dockerfile
 
     steps:
       - name: Checkout
