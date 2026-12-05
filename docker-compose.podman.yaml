@@ -1,0 +1,42 @@
+# Rootless Podman deployment overrides.
+#
+# Not a general override: it is applied automatically by
+# scripts/runtime-compose.sh when RUNTIME=podman, and can be used manually:
+#
+#   podman compose -f docker-compose.yaml \
+#     -f docker-compose.remote.yaml \
+#     -f docker-compose.podman.yaml \
+#     up -d --scale falco=0
+#
+# Why these changes are needed:
+#   * goflow2 runs as UID 1000. Rootless Podman maps that to a subordinate
+#     host UID, so it cannot write the host-owned ./.data/goflow2 log.
+#     `keep-id` maps it to the host user that owns the directory.
+#   * The Docker deployment left root-owned RocksDB files in ./.data/osquery,
+#     which rootless Podman cannot write. Use a dedicated log dir that the
+#     collector also reads, so the file_log/osquery pipeline is unchanged.
+#   * Falco is not started by the runtime harness (--scale falco=0): rootless
+#     Podman cannot grant modern_ebpf ring buffers, and host falco-modern-bpf
+#     is the detector. Its events are already mounted into the collector as
+#     /var/log/falco-host/events.jsonl by the base compose file.
+services:
+  goflow2:
+    userns_mode: keep-id
+
+  osquery:
+    volumes:
+      - /:/host:ro
+      - ./osquery.flags:/etc/osquery/osquery.flags:ro
+      - ./${OSQUERY_CONFIG:-osqueryd.conf}:/etc/osquery/osquery.conf:ro
+      - ./packs/ossec-rootkit.conf:/etc/osquery/packs/ossec-rootkit.conf:ro
+      - ./.data/threat-intel:/var/lib/threat-intel:ro,z
+      - ./.data/osquery-podman:/var/log/osquery:z
+
+  otel-collector:
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - ./.data/osquery-podman:/var/log/osquery:ro,z
+      - ./.data/falco:/var/log/falco:ro,z
+      - ./.data/threat-intel:/var/lib/threat-intel:ro,z
+      - ./.data/clamav:/var/log/clamav:ro,z
+      - ./.data/goflow2:/var/log/goflow2:ro,z

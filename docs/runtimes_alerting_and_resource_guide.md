@@ -38,22 +38,36 @@ docker compose ps
 
 ### B. Podman Compose (Rootless Setup)
 
-> [!TIP]
-> Rootless Podman isolates container execution without root privileges. For kernel-level eBPF probes (Falco), run Falco via host binary or rootful Podman.
+> [!IMPORTANT]
+> Rootless Podman cannot grant the `modern_ebpf` ring-buffer capability that
+> containerized Falco needs (`Operation not permitted`). Keep `falco-modern-bpf`
+> running on the host — its events are bind-mounted into the collector as
+> `/var/log/falco-host/events.jsonl` — and launch the containerized stack with
+> `--scale falco=0` so Falco is not duplicated.
+
+`docker-compose.podman.yaml` is applied automatically by `task verify-runtimes`
+and the acceptance scripts. Use it explicitly for a manual launch:
 
 ```bash
 # 1. Enable rootless Podman socket
 systemctl --user enable --now podman.socket
 
-# 2. Set DOCKER_HOST for tool compatibility
-export DOCKER_HOST="unix:///run/user/$(id -u)/podman/podman.sock"
+# 2. Published release images (omit the remote override to build locally)
+podman compose -f docker-compose.yaml \
+  -f docker-compose.remote.yaml \
+  -f docker-compose.podman.yaml \
+  up -d --scale falco=0
 
-# 3. Boot using Podman Compose
-podman compose up -d
-
-# 4. Verify containers
-podman compose ps
+# 3. Verify containers
+podman compose -f docker-compose.yaml -f docker-compose.podman.yaml ps
 ```
+
+The override maps goflow2's UID 1000 to the host user
+(`userns_mode: keep-id`) and gives osquery a dedicated `./.data/osquery-podman`
+log directory that the collector also reads. Docker keeps using
+`./.data/osquery`, so switching runtimes does not reuse root-owned RocksDB
+files. Host ports cannot be shared: stop the other runtime before booting this
+one.
 *For complete Podman/Lima details, see [podman_and_lima.md](./podman_and_lima.md).*
 
 ### C. Nerdctl Compose (Containerd Setup)
