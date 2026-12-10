@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -7,6 +8,10 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# The Falco image docker-compose deploys (see the `falco` service). Rule
+# validation must run against exactly this digest.
+FALCO_IMAGE = "falcosecurity/falco@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e"
 
 ALLOWED_PRIORITIES = {
     "EMERGENCY",
@@ -73,9 +78,9 @@ def test_falco_config_disables_unused_syslog_output(falco_config: dict) -> None:
 def test_falco_custom_rules_validate_with_docker() -> None:
     """Run falco --list rules in Docker to validate our custom rules parse.
 
-    Uses the same falco version as docker-compose (0.45.0). The falco binary
-    prints rule names to stdout and deprecation warnings to stderr; we only
-    require exit code 0 (no parse errors).
+    Uses the same pinned Falco digest as docker-compose (FALCO_IMAGE). The
+    falco binary prints rule names to stdout and deprecation warnings to
+    stderr; we only require exit code 0 (no parse errors).
     """
     rules_file = REPO_ROOT / "rules" / "persistence_techniques.yaml"
     result = subprocess.run(
@@ -83,7 +88,7 @@ def test_falco_custom_rules_validate_with_docker() -> None:
             "docker", "run", "--rm",
             "-v", f"{rules_file}:/rules/custom.yaml:ro",
             "--entrypoint", "/usr/bin/falco",
-            "falcosecurity/falco:0.45.0",
+            FALCO_IMAGE,
             "-r", "/rules/custom.yaml",
             "--list", "rules",
         ],
@@ -107,4 +112,33 @@ def test_falco_install_system_script_configures_umask_and_output() -> None:
     assert "UMask=0022" in content
     assert "localobserve-umask.conf" in content
     assert "json_output: true" in content
-    assert "0.45.0" in content
+    assert 'FALCO_VERSION="0.45.2"' in content
+
+
+def test_falco_rule_validation_uses_the_pinned_compose_image() -> None:
+    """Rule validation must run against the Falco image compose deploys.
+
+    These references had drifted apart: compose pinned 0.45.2 while the
+    Taskfile default and CI validated custom rules against 0.45.0 / 0.43.1,
+    so the rules were never checked against the Falco version that runs.
+    """
+    compose = (REPO_ROOT / "docker-compose.yaml").read_text(encoding="utf-8")
+    taskfile = (REPO_ROOT / "Taskfile.yml").read_text(encoding="utf-8")
+    ci_workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+    assert f"image: {FALCO_IMAGE}" in compose
+    assert f'default "{FALCO_IMAGE}"' in taskfile
+    assert FALCO_IMAGE in ci_workflow
+
+
+def test_falco_host_install_docs_match_script_version() -> None:
+    """docs/falco-host-install.md must document the version and checksum the script installs."""
+    script = (REPO_ROOT / "scripts" / "install-falco-system.sh").read_text(encoding="utf-8")
+    docs = (REPO_ROOT / "docs" / "falco-host-install.md").read_text(encoding="utf-8")
+
+    version = re.search(r'FALCO_VERSION="([^"]+)"', script)
+    sha = re.search(r'EXPECTED_SHA="([^"]+)"', script)
+    assert version and sha, "install script must pin FALCO_VERSION and EXPECTED_SHA"
+
+    assert f"falco-{version.group(1)}-x86_64.tar.gz" in docs
+    assert sha.group(1) in docs

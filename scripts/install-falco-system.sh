@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install-falco-system.sh — System-wide installation and wiring script for Falco 0.45.0
+# install-falco-system.sh — System-wide installation and wiring script for Falco 0.45.2
 #
 # Modes:
 #   (no args)           — full tarball install (binary + configs + drop-in)
@@ -9,9 +9,9 @@
 #                         Usage: sudo bash scripts/install-falco-system.sh --config-only
 set -euo pipefail
 
-FALCO_VERSION="0.45.0"
+FALCO_VERSION="0.45.2"
 TARBALL="/tmp/falco-install/falco-${FALCO_VERSION}-x86_64.tar.gz"
-EXPECTED_SHA="6c8c591089db4ccf815c1761be28109b46f2c14d462a8414abcdd282249aeefe"
+EXPECTED_SHA="b2e9961e51601095765c6c644329673e6af2f06c02357d0e77da0f680e4910da"
 
 FALCO_OUTPUT_DIR="/var/log/falco"
 FALCO_CONFIG_DROPIN="/etc/falco/config.d/localobserve-output.yaml"

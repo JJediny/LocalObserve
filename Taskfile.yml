@@ -29,7 +29,7 @@ tasks:
   validate-falco-rules:
     desc: Validate custom Falco rules with the Falco binary via Docker
     vars:
-      FALCO_IMAGE: '{{.FALCO_IMAGE | default "falcosecurity/falco:0.45.0"}}'
+      FALCO_IMAGE: '{{.FALCO_IMAGE | default "falcosecurity/falco@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e"}}'
     cmds:
       - |
         docker run --rm \
@@ -223,7 +223,7 @@ tasks:
       - bash tools/oo-alerts.sh import
 
   install-falco-system:
-    desc: Install Falco 0.45.0 system-wide to /usr/bin/falco and /etc/falco (requires sudo)
+    desc: Install Falco 0.45.2 system-wide to /usr/bin/falco and /etc/falco (requires sudo)
     cmds:
       - bash scripts/install-falco-system.sh
 

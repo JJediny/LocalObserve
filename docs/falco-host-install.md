@@ -1,6 +1,6 @@
 # Falco Host Installation & LocalObserve Pipeline Integration
 
-This guide documents the procedures for installing Falco 0.45.0 on Linux host systems, verifying package integrity, configuring kernel telemetry outputs, and integrating with the LocalObserve observability pipeline.
+This guide documents the procedures for installing Falco 0.45.2 on Linux host systems, verifying package integrity, configuring kernel telemetry outputs, and integrating with the LocalObserve observability pipeline.
 
 ---
 
@@ -16,10 +16,10 @@ LocalObserve supports two deployment models:
 > **Package Sources**: Official Falco Linux binary tarballs are distributed via `https://download.falco.org/packages/bin/`. Official Debian/Ubuntu APT packages are hosted at `https://download.falco.org/packages/deb`.
 
 ### Release Details
-- **Version**: `0.45.0`
+- **Version**: `0.45.2`
 - **Architecture**: `x86_64`
-- **Tarball URL**: `https://download.falco.org/packages/bin/x86_64/falco-0.45.0-x86_64.tar.gz`
-- **Expected SHA256**: `6c8c591089db4ccf815c1761be28109b46f2c14d462a8414abcdd282249aeefe`
+- **Tarball URL**: `https://download.falco.org/packages/bin/x86_64/falco-0.45.2-x86_64.tar.gz`
+- **Expected SHA256**: `b2e9961e51601095765c6c644329673e6af2f06c02357d0e77da0f680e4910da`
 
 ---
 
@@ -56,19 +56,19 @@ Before installing or running Falco from tarball, verify the SHA256 checksum:
 # 1. Download official archive
 mkdir -p /tmp/falco-install
 cd /tmp/falco-install
-curl -SLO https://download.falco.org/packages/bin/x86_64/falco-0.45.0-x86_64.tar.gz
+curl -SLO https://download.falco.org/packages/bin/x86_64/falco-0.45.2-x86_64.tar.gz
 
 # 2. Verify SHA256 checksum
-echo "6c8c591089db4ccf815c1761be28109b46f2c14d462a8414abcdd282249aeefe  falco-0.45.0-x86_64.tar.gz" | sha256sum --check -
+echo "b2e9961e51601095765c6c644329673e6af2f06c02357d0e77da0f680e4910da  falco-0.45.2-x86_64.tar.gz" | sha256sum --check -
 
 # 3. Extract contents
-tar -xzf falco-0.45.0-x86_64.tar.gz
+tar -xzf falco-0.45.2-x86_64.tar.gz
 
 # 4. Install binary and rules to system paths
-sudo cp falco-0.45.0-x86_64/usr/bin/falco /usr/bin/falco
+sudo cp falco-0.45.2-x86_64/usr/bin/falco /usr/bin/falco
 sudo chmod 755 /usr/bin/falco
 sudo mkdir -p /etc/falco /var/log/falco
-sudo cp -r falco-0.45.0-x86_64/etc/falco/* /etc/falco/
+sudo cp -r falco-0.45.2-x86_64/etc/falco/* /etc/falco/
 
 # 5. Wire output configuration and permissions
 sudo bash scripts/install-falco-system.sh --config-only
@@ -133,7 +133,7 @@ Falco events flow through the LocalObserve security pipeline as follows:
 
 ## 5. Verification Checklist
 
-- [x] Falco binary verified with version `0.45.0`.
+- [x] Falco binary verified with version `0.45.2`.
 - [x] Service running via modern eBPF: `systemctl status falco-modern-bpf.service`.
 - [x] Systemd UMask drop-in applied: `/etc/systemd/system/falco-modern-bpf.service.d/localobserve-umask.conf`.
 - [x] Log file permissions verified: `-rw-r--r-- 1 root root ... /var/log/falco/events.jsonl`.

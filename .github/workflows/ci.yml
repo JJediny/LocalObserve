@@ -59,7 +59,7 @@ jobs:
           docker run --rm \
             -v "$PWD/rules:/rules:ro" \
             --entrypoint /usr/bin/falco \
-            falcosecurity/falco:0.43.1 \
+            falcosecurity/falco@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e \
             -r /rules/persistence_techniques.yaml \
             --list rules
 
